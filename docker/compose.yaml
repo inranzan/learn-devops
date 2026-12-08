@@ -1,0 +1,82 @@
+# =============================================================================
+# Docker Compose v2 — Multi-Container Local & Staging Stack
+# Run from repo root:
+#   docker compose -f docker/compose.yaml up -d --build
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. TaskFlow Node.js API
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ../app
+      dockerfile: ../docker/Dockerfile
+    image: taskflow-api:local
+    container_name: taskflow-api
+    restart: unless-stopped
+    ports:
+      - "3000:3000" # <host_port>:<container_port>
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      DATABASE_URL: postgres://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD:-taskflow_dev_password}@db:5432/${POSTGRES_DB:-taskflow}
+      REDIS_URL: redis://cache:6379
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    networks:
+      - taskflow-net
+
+  # ---------------------------------------------------------------------------
+  # 2. PostgreSQL Database (with persistent named volume)
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: taskflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-taskflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taskflow_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-taskflow}
+    ports:
+      - "5432:5432"
+    volumes:
+      # Data survives `docker compose down`! Only removed with `down -v`
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-taskflow} -d ${POSTGRES_DB:-taskflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - taskflow-net
+
+  # ---------------------------------------------------------------------------
+  # 3. Redis Cache
+  # ---------------------------------------------------------------------------
+  cache:
+    image: redis:7-alpine
+    container_name: taskflow-cache
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - taskflow-net
+
+# Named volumes managed by Docker (stored outside container lifecycle)
+volumes:
+  pgdata:
+
+# Private bridge network: containers talk to each other using service names (`db`, `cache`)
+networks:
+  taskflow-net:
+    driver: bridge

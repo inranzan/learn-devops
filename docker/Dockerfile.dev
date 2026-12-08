@@ -1,0 +1,21 @@
+# =============================================================================
+# Development Dockerfile (Hot-Reload with node --watch)
+# Build from repo root:
+#   docker build -f docker/Dockerfile.dev -t taskflow-api:dev ./app
+# =============================================================================
+FROM node:22-alpine
+
+ENV NODE_ENV=development \
+    PORT=3000
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+COPY . .
+
+EXPOSE 3000
+
+# Uses `npm run dev` (node --watch src/server.js) for instant local reload
+CMD ["npm", "run", "dev"]

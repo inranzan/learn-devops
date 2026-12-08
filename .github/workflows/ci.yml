@@ -1,0 +1,107 @@
+# =============================================================================
+# Workflow 1: Continuous Integration (CI)
+# File: .github/workflows/ci.yml
+# Purpose: Automatically verify EVERY Pull Request and push before merging.
+# =============================================================================
+
+name: CI - Test & Docker Verify
+
+# When does this workflow run?
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+# Cancel older in-progress CI runs on the same PR when new commits are pushed
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least-privilege permissions: CI only needs to read repository code
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # JOB 1: Syntax Check & Unit/HTTP Tests
+  # ---------------------------------------------------------------------------
+  test:
+    name: Node.js Checks & Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (if lockfile exists)
+        working-directory: ./app
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            echo "No external npm dependencies to install."
+          fi
+
+      - name: Run syntax check
+        working-directory: ./app
+        run: npm run check
+
+      - name: Run unit and HTTP API tests
+        working-directory: ./app
+        run: npm test
+
+  # ---------------------------------------------------------------------------
+  # JOB 2: Build Docker Image & Smoke-Test /health Inside a Real Container
+  # Runs ONLY after `test` succeeds (`needs: test`)
+  # ---------------------------------------------------------------------------
+  docker-verify:
+    name: Docker Build & Smoke Test
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production Docker image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          file: ./docker/Dockerfile
+          load: true # Loads image into local Docker daemon so `docker run` can use it
+          tags: taskflow-api:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start container & verify /health endpoint
+        run: |
+          docker run -d --name ci-smoke-test -p 3000:3000 \
+            -e APP_VERSION="ci-${{ github.sha }}" \
+            taskflow-api:ci-${{ github.sha }}
+
+          # Wait up to 15 seconds for the HTTP server to respond 200 OK
+          for i in $(seq 1 15); do
+            if curl -sf http://127.0.0.1:3000/health; then
+              echo ""
+              echo "Smoke test passed!"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Container failed health check. Dumping logs:"
+          docker logs ci-smoke-test
+          exit 1
+
+      - name: Clean up smoke-test container
+        if: always()
+        run: docker rm -f ci-smoke-test || true

@@ -1,0 +1,18 @@
+# =============================================================================
+# .gitattributes — Keeps line endings consistent across Windows, macOS & Linux
+# =============================================================================
+# Why this matters in DevOps:
+# Windows uses CRLF (\r\n), while Linux containers & GitHub Actions use LF (\n).
+# A shell script with CRLF fails inside Linux Docker with "bad interpreter" errors!
+
+* text=auto eol=lf
+
+# Explicitly enforce LF for shell scripts, YAML, and Dockerfiles
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Dockerfile* text eol=lf
+
+# Windows PowerShell / batch files
+*.ps1 text eol=crlf
+*.bat text eol=crlf

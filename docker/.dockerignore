@@ -1,0 +1,18 @@
+# =============================================================================
+# .dockerignore — Keeps unnecessary or sensitive files out of the Docker image
+# =============================================================================
+# Every file sent to Docker (`build context`) slows down builds and risks leaking secrets.
+
+node_modules/
+npm-debug.log*
+.git/
+.github/
+.env
+.env.*
+!.env.example
+dist/
+coverage/
+*.log
+*.md
+.DS_Store
+Thumbs.db

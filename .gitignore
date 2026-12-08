@@ -1,0 +1,35 @@
+# =============================================================================
+# .gitignore — Tells Git which files/folders must NEVER be tracked
+# =============================================================================
+
+# 1. Dependencies (recreated from package.json / lockfile via `npm ci`)
+node_modules/
+npm-debug.log*
+
+# 2. Environment variables & secrets (NEVER commit real passwords or API keys!)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# 3. Build outputs & test artifacts
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# 4. Logs & runtime files
+logs/
+*.log
+pids/
+*.pid
+
+# 5. OS & Editor temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp

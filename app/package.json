@@ -1,0 +1,17 @@
+{
+  "name": "taskflow-api",
+  "version": "1.0.0",
+  "description": "Minimal Node.js REST API used to learn Git, Docker, and CI/CD pipelines.",
+  "main": "src/server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/server.js && node --check src/store.js && node --check test/app.test.js"
+  },
+  "license": "MIT"
+}
