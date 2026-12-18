@@ -1,0 +1,13 @@
+# =============================================================================
+# Namespace — Logical folder/isolation boundary inside a Kubernetes cluster
+# Apply: kubectl apply -f k8s/namespace.yaml
+# =============================================================================
+# Namespaces let one cluster safely host `dev`, `staging`, and `production`
+# (or separate teams/apps) without resource name collisions.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskflow
+  labels:
+    app.kubernetes.io/part-of: taskflow

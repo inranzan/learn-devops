@@ -1,0 +1,84 @@
+# =============================================================================
+# Deployment — Runs & self-heals 3 identical replicas of TaskFlow API
+# Apply: kubectl apply -f k8s/deployment.yaml
+# =============================================================================
+# A Deployment manages a ReplicaSet, which manages Pods (containers).
+# If a Pod crashes or a server node dies, Kubernetes automatically starts a
+# replacement Pod elsewhere to maintain `replicas: 3`.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskflow-api
+  namespace: taskflow
+  labels:
+    app: taskflow-api
+spec:
+  # Desired number of running copies (Pods)
+  replicas: 3
+
+  # Zero-downtime RollingUpdate strategy:
+  # Spin up 1 new Pod BEFORE terminating any old Pod (`maxUnavailable: 0`).
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+
+  # Tells this Deployment which Pods it owns (must match template.metadata.labels)
+  selector:
+    matchLabels:
+      app: taskflow-api
+
+  # Pod Blueprint
+  template:
+    metadata:
+      labels:
+        app: taskflow-api
+    spec:
+      containers:
+        - name: taskflow-api
+          # Use the image built by docker/Dockerfile or pushed by .github/workflows/cd.yml
+          image: taskflow-api:1.0.0
+          # Use `IfNotPresent` for local Minikube/Kind images; `Always` in cloud prod
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: http
+              containerPort: 3000
+
+          # Inject all keys from ConfigMap and Secret as environment variables
+          envFrom:
+            - configMapRef:
+                name: taskflow-config
+            - secretRef:
+                name: taskflow-secrets
+
+          # Resource governance: prevents one runaway container from starving the server
+          resources:
+            requests:
+              cpu: "100m"      # 0.1 CPU core guaranteed
+              memory: "64Mi"   # 64 MiB RAM guaranteed
+            limits:
+              cpu: "250m"      # Max 0.25 CPU core
+              memory: "128Mi"  # Killed/restarted (OOMKilled) if exceeding 128 MiB
+
+          # Readiness Probe: "Is this Pod ready to receive user traffic?"
+          # If it fails, Kubernetes removes this Pod from the Service load balancer.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 3
+
+          # Liveness Probe: "Is the app process stuck/deadlocked?"
+          # If it fails repeatedly, Kubernetes restarts the container automatically.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3

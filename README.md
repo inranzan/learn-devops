@@ -1,18 +1,16 @@
-# DevOps Foundations — Learn Git, Docker & CI/CD End-to-End
+# DevOps Foundations — Learn Git, Docker, CI/CD & Kubernetes End-to-End
 
-A hands-on, beginner-friendly learning repository built around one real-life microservice (**TaskFlow API**) so you can see how **Git**, **Docker**, and **CI/CD Pipelines** work together in real engineering teams—not just as isolated commands.
+A hands-on, beginner-friendly learning repository built around one real-life microservice (**TaskFlow API**) so you can see how **Git**, **Docker**, **CI/CD Pipelines**, and **Kubernetes** work together in real engineering teams—not just as isolated commands.
 
 ---
 
 ## How Everything Connects in Real Life
 
 ```text
-1. GIT (Code & History)              2. DOCKER (Package & Run)            3. CI/CD (Automate & Ship)
--------------------------            ---------------------------          ----------------------------
-Write code & tests in app/   --->    docker/Dockerfile packages    --->   .github/workflows/ci.yml
-Branch, commit, open PR              app/ into an immutable image         runs tests + Docker smoke check
-Merge to main & tag v1.0.0   --->    docker/compose.yaml runs API   --->  .github/workflows/cd.yml
-                                     + Postgres + Redis locally           pushes image & deploys safely
+1. GIT (Code & History)         2. DOCKER (Package)             3. CI/CD (Automate)          4. KUBERNETES (Scale & Heal)
+-----------------------         -------------------             -------------------          ----------------------------
+Write code & tests in app/ ---> docker/Dockerfile packages ---> .github/workflows/ci.yml --> k8s/ runs 3+ self-healing Pods
+Branch, commit, open PR         app/ into an immutable image    tests + pushes via cd.yml    with rolling updates & HPA
 ```
 
 ---
@@ -73,10 +71,25 @@ Follow the phases in order if you are a beginner. Every file below is heavily co
 
 ---
 
+### Phase 4 — Master Kubernetes (`k8s/`)
+> Learn what Kubernetes is, **why** it exists beyond Docker Compose, **when to use (and skip) it**, and how to run self-healing, zero-downtime workloads.
+
+| File | What You Will Learn |
+| :--- | :--- |
+| [`k8s/README.md`](./k8s/README.md) | Complete Kubernetes guide: why K8s exists, when to use vs. skip it, Compose vs. K8s mapping, `kubectl` commands, + **Real-Life Zero-Downtime Rollout & Rollback Scenario**. |
+| [`k8s/namespace.yaml`](./k8s/namespace.yaml) | How `Namespace` isolates environments/teams inside one cluster. |
+| [`k8s/configmap.yaml`](./k8s/configmap.yaml) | Separating non-sensitive runtime settings (`NODE_ENV`, `PORT`, `APP_VERSION`) from the container image. |
+| [`k8s/secret.yaml`](./k8s/secret.yaml) | Template showing how sensitive connection strings are passed (plus security rules). |
+| [`k8s/deployment.yaml`](./k8s/deployment.yaml) | 3-replica `Deployment` with zero-downtime `RollingUpdate`, CPU/memory limits, `readinessProbe`, and `livenessProbe`. |
+| [`k8s/service.yaml`](./k8s/service.yaml) | `Service` giving ephemeral Pods a stable DNS name and load balancing. |
+| [`k8s/hpa.yaml`](./k8s/hpa.yaml) | `HorizontalPodAutoscaler` scaling Pods automatically from 2 to 6 based on CPU load. |
+
+---
+
 ### Complete Readable Command Handbook
 | File | What You Will Learn |
 | :--- | :--- |
-| [`COMMANDS_GUIDE.md`](./COMMANDS_GUIDE.md) | **Narrative, plain-English reading guide** explaining every Docker, Docker Compose, Git, and GitHub (`gh`) command, flag, and real-world usage. |
+| [`COMMANDS_GUIDE.md`](./COMMANDS_GUIDE.md) | **Narrative, plain-English reading guide** explaining every Docker, Docker Compose, Git, GitHub (`gh`), and Kubernetes (`kubectl`) command, flag, and real-world usage. |
 
 ---
 
@@ -135,6 +148,17 @@ docker compose -f docker/compose.yaml down
 5. Push and open a Pull Request: `git push -u origin feat/my-change` — watch [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) run automatically!
 6. After merging to `main`, push a tag (`git tag -a v1.0.1 -m "Release v1.0.1" && git push origin v1.0.1`) to see [`.github/workflows/cd.yml`](./.github/workflows/cd.yml) in action.
 
+### 5. Deploy & Scale With Kubernetes (Requires `kubectl` + Local Cluster)
+
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/
+kubectl get pods -n taskflow -w
+kubectl port-forward svc/taskflow-api 8080:80 -n taskflow
+curl http://localhost:8080/health
+kubectl delete -f k8s/
+```
+
 ---
 
 ## Essential Command Cheat Sheet
@@ -146,3 +170,4 @@ docker compose -f docker/compose.yaml down
 | **Git** | `git status` · `git switch -c <branch>` · `git add -p` · `git commit -m "type: msg"` · `git pull --rebase` · `git stash` · `git revert <sha>` · `git log --oneline --graph` |
 | **Docker** | `docker build -f docker/Dockerfile -t app:1.0 ./app` · `docker run -d -p 3000:3000 app:1.0` · `docker ps` · `docker logs -f <id>` · `docker exec -it <id> sh` · `docker compose -f docker/compose.yaml up -d --build` · `docker compose -f docker/compose.yaml down` |
 | **CI/CD (`gh`)** | `gh workflow list` · `gh run list` · `gh run watch` · `gh run view <id> --log-failed` · `gh workflow run cd.yml` |
+| **Kubernetes (`kubectl`)** | `kubectl apply -f k8s/` · `kubectl get pods -n taskflow` · `kubectl describe pod <name> -n taskflow` · `kubectl logs -f deployment/taskflow-api -n taskflow` · `kubectl port-forward svc/taskflow-api 8080:80 -n taskflow` · `kubectl rollout undo deployment/taskflow-api -n taskflow` |

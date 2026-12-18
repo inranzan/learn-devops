@@ -1,9 +1,9 @@
-# Complete Reading Guide to Docker, Docker Compose & GitHub Commands
+# Complete Reading Guide to Docker, Docker Compose, GitHub & Kubernetes Commands
 
 This guide is written to be **read like a handbook**, not skimmed like a dry cheat sheet. Each command below is explained in plain English: **what it does**, **when you reach for it in real work**, **what its flags mean**, and **how to use it with this repository**.
 
 > **How to use this guide alongside the repo:**
-> If you want the big-picture roadmap first, start at [`README.md`](./README.md). Come back to this file whenever you want to deeply understand a specific `docker`, `docker compose`, `git`, or `gh` (GitHub CLI) command.
+> If you want the big-picture roadmap first, start at [`README.md`](./README.md). Come back to this file whenever you want to deeply understand a specific `docker`, `docker compose`, `git`, `gh` (GitHub CLI), or `kubectl` (Kubernetes) command.
 
 ---
 
@@ -31,6 +31,12 @@ This guide is written to be **read like a handbook**, not skimmed like a dry che
   - [3.6 Pull Requests From Your Terminal (`gh pr`)](#36-pull-requests-from-your-terminal-gh-pr)
   - [3.7 Monitoring & Triggering CI/CD Pipelines (`gh workflow` & `gh run`)](#37-monitoring--triggering-cicd-pipelines-gh-workflow--gh-run)
   - [3.8 Releases & Secrets (`gh release` & `gh secret`)](#38-releases--secrets-gh-release--gh-secret)
+- [Part 4: Kubernetes (`kubectl`) Commands](#part-4-kubernetes-kubectl-commands)
+  - [4.1 Checking Cluster & Context](#41-checking-cluster--context)
+  - [4.2 Deploying & Updating Manifests (`apply` & `delete`)](#42-deploying--updating-manifests-apply--delete)
+  - [4.3 Inspecting & Debugging Pods (`get`, `describe`, `logs`, `exec`)](#43-inspecting--debugging-pods-get-describe-logs-exec)
+  - [4.4 Connecting Locally & Scaling (`port-forward`, `scale`)](#44-connecting-locally--scaling-port-forward-scale)
+  - [4.5 Zero-Downtime Rollouts & Rollbacks (`rollout`)](#45-zero-downtime-rollouts--rollbacks-rollout)
 
 ---
 
@@ -646,9 +652,141 @@ gh secret set PROD_DEPLOY_KEY < ~/.ssh/id_ed25519 --env production
 
 ---
 
+# Part 4: Kubernetes (`kubectl`) Commands
+
+Whereas `docker` talks to one machine's container engine, **`kubectl`** talks to the **Kubernetes API Server**—the brain of an entire cluster of machines. Almost every `kubectl` command follows the pattern `kubectl <verb> <resource-type> <name> -n <namespace>`.
+
+*(For why Kubernetes exists and when to choose it vs. Docker Compose, read [`k8s/README.md`](./k8s/README.md) first.)*
+
+---
+
+## 4.1 Checking Cluster & Context
+
+### `kubectl cluster-info` and `kubectl config get-contexts`
+Before deploying anything, always verify **which cluster** your terminal is currently pointing to—especially when you have both a local test cluster (like Minikube or Docker Desktop) and a real staging or production cluster configured.
+
+- **`kubectl config get-contexts`** lists all saved clusters and marks the active one with an asterisk (`*`).
+- **`kubectl config use-context <name>`** switches your active cluster target safely.
+- **`kubectl cluster-info`** checks that the Kubernetes API Server is reachable and healthy.
+
+```bash
+kubectl config get-contexts
+kubectl config use-context docker-desktop
+kubectl cluster-info
+```
+
+---
+
+## 4.2 Deploying & Updating Manifests (`apply` & `delete`)
+
+### `kubectl apply -f`
+`kubectl apply` is how you hand your desired state YAML files (from [`k8s/`](./k8s/)) to Kubernetes. Because Kubernetes is **declarative**, running `apply` is safe to repeat: if a Deployment doesn't exist yet, Kubernetes creates it; if you edited `replicas: 3` to `replicas: 5` and run `apply` again, Kubernetes updates only what changed.
+
+Passing a folder (`-f k8s/`) applies every YAML file inside that directory; applying [`k8s/namespace.yaml`](./k8s/namespace.yaml) first guarantees the `taskflow` namespace exists before resources inside it are created.
+
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/
+```
+
+---
+
+### `kubectl delete -f` (and `kubectl delete pod`)
+Removes Kubernetes resources cleanly when you are done testing. Deleting a Deployment (`kubectl delete -f k8s/deployment.yaml`) stops and removes all of its Pods permanently. By contrast, deleting a **single Pod** owned by a Deployment (`kubectl delete pod <name> -n taskflow`) demonstrates **self-healing**: the Deployment immediately notices only 2 of 3 desired Pods remain and spins up a replacement.
+
+```bash
+kubectl delete pod taskflow-api-6f9c7b8d4-abc12 -n taskflow   # Triggers self-healing
+kubectl delete -f k8s/                                     # Tears down the full stack
+```
+
+---
+
+## 4.3 Inspecting & Debugging Pods (`get`, `describe`, `logs`, `exec`)
+
+### `kubectl get`
+The daily status check command. You ask Kubernetes for a summary table of any resource type—most often `pods`, `deployments`, `services`, `configmaps`, or `all`—inside a namespace (`-n taskflow`). Adding **`-w`** (`--watch`) keeps the output open and prints live status changes as Pods start, pass readiness probes, or terminate. Adding **`-o wide`** shows which Worker Node and internal Pod IP each Pod is running on.
+
+```bash
+kubectl get all -n taskflow
+kubectl get pods -n taskflow -w
+kubectl get pods -n taskflow -o wide
+```
+
+---
+
+### `kubectl describe`
+When `kubectl get pods` shows a problem state like `Pending`, `ImagePullBackOff`, or `CrashLoopBackOff`, `get` only tells you *what* the status is—**`kubectl describe`** tells you *why*. Its bottom **Events** section prints exact scheduler, image-pull, or failed `readinessProbe`/`livenessProbe` messages.
+
+```bash
+kubectl describe pod taskflow-api-6f9c7b8d4-abc12 -n taskflow
+```
+
+---
+
+### `kubectl logs`
+Just like `docker logs`, `kubectl logs` prints `stdout`/`stderr` from your container inside a Pod. You can target a single Pod or target the whole `deployment/taskflow-api` directly, use `-f` to stream live logs, and pass **`--previous`** (`-p`) if a container crashed and restarted so you can read the logs from *before* it died.
+
+```bash
+kubectl logs -f deployment/taskflow-api -n taskflow
+kubectl logs taskflow-api-6f9c7b8d4-abc12 -n taskflow --previous
+```
+
+---
+
+### `kubectl exec`
+Opens an interactive command or shell inside a running Pod's container—the Kubernetes equivalent of `docker exec`. Notice the `--` separator, which tells `kubectl` where `kubectl` flags stop and the container command (`sh` or `env`) begins.
+
+```bash
+kubectl exec -it taskflow-api-6f9c7b8d4-abc12 -n taskflow -- sh
+kubectl exec deployment/taskflow-api -n taskflow -- env
+```
+
+---
+
+## 4.4 Connecting Locally & Scaling (`port-forward`, `scale`)
+
+### `kubectl port-forward`
+In production, Services are often `ClusterIP` (private inside the cluster) or sit behind an Ingress controller. During local debugging, **`kubectl port-forward`** opens a temporary secure tunnel directly from a port on your laptop (`8080`) to a Service or Pod port (`80`) inside the cluster—even if no public load balancer exists.
+
+```bash
+kubectl port-forward svc/taskflow-api 8080:80 -n taskflow
+# Now in another terminal: curl http://localhost:8080/health
+```
+
+---
+
+### `kubectl scale`
+Immediately overrides how many Pod replicas a Deployment should run—useful for handling a planned traffic burst or shrinking down an environment to save cloud cost. (For automatic scaling based on CPU metrics, see [`k8s/hpa.yaml`](./k8s/hpa.yaml).)
+
+```bash
+kubectl scale deployment/taskflow-api --replicas=5 -n taskflow
+```
+
+---
+
+## 4.5 Zero-Downtime Rollouts & Rollbacks (`rollout`)
+
+### `kubectl set image`, `kubectl rollout status`, `history`, and `undo`
+Whenever CI/CD pushes a new container tag (such as `taskflow-api:1.1.0`), Kubernetes rolls out new Pods gradually according to the `RollingUpdate` strategy in [`k8s/deployment.yaml`](./k8s/deployment.yaml):
+
+- **`kubectl set image`** updates the container image on a running Deployment directly from the CLI (CI/CD pipelines often do this or update the YAML).
+- **`kubectl rollout status`** watches the rollout live until all new Pods pass `readinessProbe` and old Pods shut down cleanly.
+- **`kubectl rollout history`** lists past revisions of the Deployment so you can see what was deployed previously.
+- **`kubectl rollout undo`** instantly reverts a broken release back to the previous working ReplicaSet—no rebuilding required!
+
+```bash
+kubectl set image deployment/taskflow-api taskflow-api=taskflow-api:1.1.0 -n taskflow
+kubectl rollout status deployment/taskflow-api -n taskflow
+kubectl rollout history deployment/taskflow-api -n taskflow
+kubectl rollout undo deployment/taskflow-api -n taskflow
+```
+
+---
+
 ## Where to Go Next
 
 - **Follow the hands-on learning roadmap:** [`README.md`](./README.md)
 - **Practice Git workflows & conflict resolution:** [`git/README.md`](./git/README.md)
 - **Practice Dockerfiles & multi-container stacks:** [`docker/README.md`](./docker/README.md)
 - **Understand the automated CI/CD workflows:** [`cicd/README.md`](./cicd/README.md)
+- **Learn Kubernetes architecture, when to use it & manifests:** [`k8s/README.md`](./k8s/README.md)

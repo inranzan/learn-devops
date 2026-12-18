@@ -1,0 +1,31 @@
+# =============================================================================
+# Service — Stable virtual IP, internal DNS name, and load balancer for Pods
+# Apply: kubectl apply -f k8s/service.yaml
+# =============================================================================
+# Why Services exist:
+# Pods are temporary—every restart or rollout gives a Pod a brand-new IP.
+# A Service gives clients ONE stable name (`taskflow-api.taskflow.svc.cluster.local`)
+# and load-balances requests across all healthy Pods matching `selector`.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskflow-api
+  namespace: taskflow
+  labels:
+    app: taskflow-api
+spec:
+  # ClusterIP = internal cluster only (use `kubectl port-forward` locally, or Ingress in prod)
+  # NodePort  = exposes a fixed port (30000-32767) on every node for quick local testing
+  # LoadBalancer = provisions a cloud load balancer (AWS ELB / GCP LB) in managed clusters
+  type: NodePort
+
+  selector:
+    app: taskflow-api
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80           # Port other cluster services call (`http://taskflow-api`)
+      targetPort: 3000   # Container port on the Pod (`containerPort: 3000`)
+      nodePort: 30080    # Local testing port on cluster nodes (http://localhost:30080)

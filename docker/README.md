@@ -147,4 +147,5 @@ docker compose -f docker/compose.yaml down
 - [`.dockerignore`](./.dockerignore) (and [`../app/.dockerignore`](../app/.dockerignore)) — Excludes secrets, `.git`, and `node_modules` from build context.
 - [`../app/.env.example`](../app/.env.example) — Environment variable template used with `docker compose --env-file app/.env.example -f docker/compose.yaml up`.
 - [`../COMMANDS_GUIDE.md`](../COMMANDS_GUIDE.md#part-1-docker-commands) — Readable handbook explaining every Docker and Docker Compose command and flag.
+- [`../k8s/README.md`](../k8s/README.md) — Next step: when and why to graduate from Docker Compose to Kubernetes.
 - [`../README.md`](../README.md) — Back to the master DevOps learning roadmap.

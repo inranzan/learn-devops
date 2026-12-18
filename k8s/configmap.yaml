@@ -1,0 +1,16 @@
+# =============================================================================
+# ConfigMap — Non-sensitive configuration separated from the container image
+# Apply: kubectl apply -f k8s/configmap.yaml
+# =============================================================================
+# Why this matters: You build ONE Docker image (`taskflow-api:1.0.0`), then
+# inject different ConfigMaps per environment (staging vs. production).
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taskflow-config
+  namespace: taskflow
+data:
+  NODE_ENV: "production"
+  PORT: "3000"
+  APP_VERSION: "1.0.0"
